@@ -8,6 +8,9 @@ query. Run `node companion/index.mjs help` for the list. The CLI works without M
 registration. If the reader is offline, explain the launcher command in the guide.
 On world creation, embark and menu screens, check `ui.labels.rows` for current
 choices and messages. Their positions are UI cells, separate from map coordinates.
+Read the top layer first. If `layers_unresolved` is set, treat the text as
+potentially mixed. Use `ui.worldgen` for confirmed basic choices. For an icon,
+use a delayed `observe` while the player points to it and check `ui.hover`.
 For the real playthrough choose **Create new world**. Clutchwall in The Planets of
 Dawn (`region1`) is the isolated test game unless the player chooses it.
 
@@ -21,8 +24,10 @@ Dawn (`region1`) is the isolated test game unless the player chooses it.
   give the next click or two, explain why, and check the result. Preserve the fun of
   discovery. Distinguish observations from guesses. Ask for a screenshot only if a
   particular detail the reader lacks is essential.
-- Use `check_in` at milestones, `history` to pick up a saved fortress and `note` for
-  decisions the player wants remembered. Avoid logging sensitive personal information.
+- Use `history` to pick up a saved fortress and `check_in` at milestones. For
+  changes since the last milestone, read `recap` before the next `check_in`.
+  Use `note` for decisions the player wants remembered. Avoid logging sensitive
+  personal information.
   Never publish or commit `.fortress/`. Run `npm run companion:test` and
   `python companion/validate_lua.py` after companion changes on this PC.
 

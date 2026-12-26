@@ -59,6 +59,27 @@ test('reports each waiting state once and resumes after connection or save chang
   assert.match(lines[5], /Earlier date loaded/);
 });
 
+test('announcements appear once despite unchanged counters, pauses and a reconnect', async () => {
+  function events(...items) {
+    return { ...data, latest: { ...data.latest, events: items } };
+  }
+  const past = { id: 1, text: 'Already known.' };
+  const first = { id: 2, text: 'Needs a barrel.\n\u001b[31m' };
+  const second = { id: 3, text: 'Migrants arrived.' };
+  const current = events(second, first, past);
+  const lines = await simulate([
+    events(past), events(first, past), events(first, past),
+    { code: 'NOT_CONNECTED' }, current, current,
+    { ...current, identity: { ...data.identity, site: 'Elsewhere' } },
+    { ...current, latest: { ...current.latest, timeline: 2 } },
+  ]);
+  const announcements = lines.filter(line => line.includes('Announcement |'));
+  assert.equal(announcements.length, 2);
+  assert.match(announcements[0], /Needs a barrel/);
+  assert.match(announcements[1], /Migrants arrived/);
+  for (const line of lines) assert.doesNotMatch(line, /Already known|[\r\n\u001b]/);
+});
+
 test('rejects unsafe polling intervals before the first check', async () => {
   let calls = 0;
   for (const intervalSeconds of [0, -10, 14, 19.1, NaN, 86401])

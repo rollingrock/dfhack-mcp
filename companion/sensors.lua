@@ -175,7 +175,7 @@ local function overview()
   local stocks=query('stocks')
   local needs=query('unmetNeeds')
   local b=buildings{summary=true}
-  local stressed,visible_threats,population=0,{},0
+  local stressed,visible_threats,population,threat_count=0,{},0,0
   for _,u in ipairs(dfhack.units.getCitizens(true,true)) do
     if visibleUnit(u) then
       population=population+1
@@ -187,15 +187,19 @@ local function overview()
         and not dfhack.units.isCitizen(u) and not u.flags1.caged and not u.flags1.chained
         and overtDanger(u) then
       local x,y,z=dfhack.units.getPosition(u)
-      if visible(x,y,z) and #visible_threats<20 then
-        visible_threats[#visible_threats+1]={name=citizenName(u),x=x,y=y,z=z}
+      if visible(x,y,z) then
+        threat_count=threat_count+1
+        if threat_count<=20 then
+          visible_threats[#visible_threats+1]={name=citizenName(u),x=x,y=y,z=z}
+        end
       end
     end
   end
   return {population=population,drinks=stocks.counts.drink,food=stocks.counts.food,
     prepared_meals=stocks.counts.prepared_meals,wood=stocks.counts.wood,beds=b.beds,stressed=stressed,
     unmetNeeds=needs.dwarves_with_unmet_need,suspendedJobs=b.suspended,events=events(12),
-    visible_threats=visible_threats,labor=query('jobsAndLabor'),care=query('injuriesAndHealth')}
+    visible_threats=visible_threats,visible_threats_total=threat_count>20 and threat_count or nil,
+    labor=query('jobsAndLabor'),care=query('injuriesAndHealth')}
 end
 
 local function region(p,ui)

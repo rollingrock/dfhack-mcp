@@ -144,6 +144,85 @@ screen.focus='title'
 assert(check('region').code=='NO_FORT')
 assert(check('observe',nil,'not-hex').code=='SENSOR_ERROR')
 assert(check('observe',nil,'a').code=='SENSOR_ERROR')
+do
+  local original=dfhack.screen
+  local help={open=true,context=0,header='Welcome'}
+  df.global.game={main_interface={help=help}}
+  df.help_context_type={[0]='WORLD_GEN_MESSAGE'}
+  screen={_type='worldgen',focus='new_region/Basic'}
+  local foreground='process is complete, you can prepare a group'
+  local composite=foreground:gsub('is complete','isgcomplete'):gsub(' a group','iahgroup')
+  local top={}
+  local width,height=70,3
+  for i=1,#foreground do
+    if foreground:byte(i)~=32 then top[((i+9)*height+1)*8]=foreground:byte(i) end
+  end
+  df.global.gps={dimx=width,dimy=height,top_in_use=true,screen_top=top}
+  dfhack.screen={
+    getWindowSize=function() return width,height end,
+    getMousePos=function() return -1,-1 end,
+    readTile=function(x,y,map)
+      assert(map==false)
+      local line=y==1 and ('Very low  '..composite) or ''
+      return {ch=line:byte(x+1) or 0}
+    end,
+  }
+  local ui=check('observe').ui
+  assert(ui.help.header=='Welcome' and ui.help.context=='WORLD_GEN_MESSAGE')
+  local rows=ui.labels.rows
+  assert(#rows==1 and rows[1].layer=='top' and rows[1].x==10 and rows[1].y==1)
+  assert(rows[1].text==foreground and not ui.labels.mouse and not ui.worldgen)
+  help.open=false
+  rows=check('observe').ui.labels.rows
+  assert(#rows==2 and rows[1].text==foreground and rows[2].layer=='base')
+  assert(rows[2].text:match('^Very low') and not rows[2].text:find('process'))
+  help.open=true
+  df.global.gps.dimy=height+1
+  assert(check('observe').ui.labels.layers_unresolved)
+  df.global.gps=nil
+  help.open=false
+  local options={'world_size','history','civ_num','site_cap','beast','savagery','real_world_extinct','minerals'}
+  for _,name in ipairs(options) do screen['simple_'..name]=2 end
+  screen.simple_world_size=3
+  screen.simple_minerals=4
+  df.global.init={texpos_selected_intro_button={[0]=92},texpos_unselected_intro_button={[0]=91},
+                  texpos_left_arrow_button={[0]=83},texpos_right_arrow_button={[0]=84}}
+  width,height=60,#options*4+2
+  local captions={'Tiny','Small','Medium','Large','Huge'}
+  local selected={3,2,2,2,2,2,2,4}
+  dfhack.screen.inGraphicsMode=function() return true end
+  dfhack.screen.readTile=function(x,y,map)
+    assert(map==false)
+    local row,col=y//4+1,x//12
+    if row>#options then
+      if x<2 then return {ch=0,tile=83} elseif x>57 then return {ch=0,tile=84} end
+      return
+    end
+    if x%12==11 or y%4==3 then return end
+    local text=(row==2 and col==2) and '100 years' or captions[col+1]
+    return {ch=y%4==1 and text:byte(x%12+1) or 0,tile=selected[row]==col and 92 or 91}
+  end
+  local settings=check('observe').ui
+  assert(settings.worldgen.world_size=='Large' and settings.worldgen.history=='100 years')
+  assert(settings.worldgen.minerals=='Huge' and #settings.labels.controls==10)
+  local button=settings.labels.controls[1]
+  assert(button.kind=='selected' and button.x==36 and button.y==0 and button.x2==46 and button.y2==2)
+  assert(settings.labels.controls[9].kind=='left_arrow' and settings.labels.controls[10].kind=='right_arrow')
+  screen.simple_world_size=4
+  assert(not check('observe').ui.worldgen)
+  screen.simple_world_size=3
+  height=20
+  assert(not check('observe').ui.worldgen)
+  height=34
+  df.global.init.texpos_cancel_intro_button={[0]=92}
+  assert(not check('observe').ui.worldgen)
+  help.open=true
+  assert(not check('observe').ui.labels.controls)
+  dfhack.screen.getWindowSize=function() return 1000,1000 end
+  assert(not check('observe').ui.labels)
+  df.global.init=nil
+  dfhack.screen=original
+end
 screen={_type='site',focus='choose_start_site',start_civ={1,2,3},zoomed_in=true,choosing_embark=true,
         warn_flags={GENERIC=true}}
 df.global.game={main_interface={help={open=true,context=1}}}
@@ -153,6 +232,26 @@ assert(start.embark.civilizations==3 and start.embark.zoomed_in and start.embark
 assert(start.help.context=='EMBARK_TUTORIAL_CHOICE')
 df.global.game.main_interface.help.open=false
 screen,loaded={_type='fort',focus='dwarfmode/Default'},true
+do
+  local main=df.global.game.main_interface
+  df.main_hover_instruction={[0]='DIG',attrs={[0]={caption='Dig a hallway.'}}}
+  main.current_hover=0
+  local hovered=check('observe').ui
+  assert(hovered.hover.control=='DIG' and hovered.hover.caption=='Dig a hallway.')
+  local mouse=dfhack.screen.getMousePos
+  dfhack.screen.getMousePos=function() return -1,0 end
+  assert(not check('observe').ui.hover)
+  dfhack.screen.getMousePos=mouse
+  main.help.open=true
+  assert(not check('observe').ui.hover)
+  main.help.open=false
+  screen.focus='dfhack/gui/launcher'
+  local launcher=check('observe').ui
+  assert(not launcher.hover and not launcher.labels)
+  screen.focus='dwarfmode/Default'
+  main.current_hover=-1
+  assert(not check('observe').ui.hover)
+end
 chosen=unseen
 building={centerx=1,centery=0,z=2,name='SECRET'}
 item={flags={hidden=true},pos=visible,name='SECRET'}
@@ -186,6 +285,44 @@ table.insert(world.units.active,{id=10,alias='Visitor',pos=visible,flags1={}})
 local summary=check('overview').data
 assert(summary.drinks==5 and summary.population==1 and #summary.visible_threats==1)
 assert(summary.visible_threats[1].name=='Wolf' and summary.labor.cancellations.total==1)
+do
+  local original=world.units.active
+  local danger=dfhack.units.isAgitated
+  dfhack.units.isAgitated=function() return true end
+  world.units.active={{id=22,alias='SECRET',pos=hidden,flags1={}},unseen}
+  for i=1,21 do
+    table.insert(world.units.active,{id=100+i,alias='Wolf',pos=visible,flags1={}})
+  end
+  local data=check('overview').data
+  assert(data.visible_threats_total==21 and #data.visible_threats==20)
+  world.units.active=original
+  dfhack.units.isAgitated=danger
+  package.loaded['plugins.overlay']={}
+  local env=setmetatable({dfhack_flags={module=true},COLOR_LIGHTRED=12,COLOR_YELLOW=14,COLOR_GREY=8,
+    defclass=function() return {ATTRS=function() end} end},{__index=_G})
+  assert(loadfile(root..'/companion/overlay.lua','t',env))()
+  local hud=env.OVERLAY_WIDGETS.fortress_companion
+  local session={read=function(_,action)
+    assert(action=='overview')
+    return {state={identity={},ui={mode='fortress'}},data=data}
+  end}
+  package.loaded['fortress_companion.session']=session
+  hud:overlay_onupdate()
+  assert(hud.visible and hud.pen==12 and hud.first:find('Threats 21') and not hud.first:find('Wolf'))
+  assert(hud:onInput()==false)
+  data={population=7,beds=7,drinks=10,food=10,stressed=0,suspendedJobs=0,visible_threats={}}
+  hud:overlay_onupdate()
+  assert(not hud.visible)
+  data.beds=3
+  hud:overlay_onupdate()
+  assert(hud.visible and hud.pen==14 and hud.first:find('Beds 3/7'))
+  session.read=function() error('offline') end
+  hud:overlay_onupdate()
+  assert(hud.visible and hud.pen==8)
+  package.loaded['fortress_companion.session']=nil
+  hud:overlay_onupdate()
+  assert(not hud.visible)
+end
 local people=check('citizens','{"query":"Müller"}').data
 assert(people.total==1 and people.citizens[1].name=='Müller')
 assert(check('citizens','{"unit_id":8}').code=='NOT_FOUND')

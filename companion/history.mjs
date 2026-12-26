@@ -9,6 +9,7 @@ const MAX_NOTES = 256;
 const MAX_EVENTS = 12;
 const metrics = [
   'population', 'drinks', 'food', 'prepared_meals', 'wood', 'beds', 'stressed', 'unmetNeeds', 'suspendedJobs',
+  'visibleThreats',
 ];
 
 function label(value, name, max = 512) {
@@ -49,7 +50,6 @@ function load({ identity, file }) {
 function update(root, id, edit) {
   const target = location(root, id);
   mkdirSync(root, { recursive: true });
-  // Claim the staging file before reading so another writer cannot replace our edits.
   const staging = target.file + '.tmp';
   const fd = openSync(staging, 'wx');
   try {
@@ -76,8 +76,7 @@ function update(root, id, edit) {
   }
 }
 
-// The game reader supplies only player-facing announcements. Never keep report objects.
-function summaries(events) {
+function summaries(events, limit = MAX_EVENTS) {
   const unique = new Map();
   for (const event of events) {
     if (!event || event.announced === false || event.announcement === false ||
@@ -92,7 +91,7 @@ function summaries(events) {
     });
   }
   return [...unique.values()].sort((a, b) => b.year - a.year || b.tick - a.tick || b.id - a.id)
-    .slice(0, MAX_EVENTS);
+    .slice(0, limit);
 }
 
 function observation(snapshot, previous) {
@@ -115,6 +114,7 @@ function warningsFor(latest, changes) {
   const warnings = [];
   if (!latest) return warnings;
   if (latest.rewound) warnings.push('Earlier in-game date loaded. Starting a new trend.');
+  if (latest.visibleThreats) warnings.push(`Visible threats reported (${latest.visibleThreats}).`);
   for (const resource of ['drinks', 'food']) {
     if (latest[resource] === 0 && latest.population > 0) warnings.push(`No ${resource} counted.`);
     else if (changes?.[resource] < 0)
@@ -128,35 +128,99 @@ function warningsFor(latest, changes) {
   return warnings;
 }
 
+function differences(latest, previous) {
+  if (!previous || previous.timeline !== latest.timeline) return null;
+  const changes = {};
+  for (const name of metrics) {
+    if (latest[name] != null && previous[name] != null) changes[name] = latest[name] - previous[name];
+  }
+  return changes;
+}
+
 function view({ identity, history, notes }, limit = 5) {
   const [latest = null, previous] = history;
-  let changes = null;
-  if (previous && previous.timeline === latest.timeline) {
-    changes = {};
-    for (const name of metrics) {
-      if (latest[name] != null && previous[name] != null) changes[name] = latest[name] - previous[name];
-    }
-  }
+  const changes = differences(latest, previous);
   return { identity, latest, changes, warnings: warningsFor(latest, changes), history: history.slice(0, limit), notes };
 }
 
-export function record(root, snapshot) {
+export function record(root, snapshot, { automatic = false } = {}) {
   return update(root, snapshot.identity, data => {
     const previous = data.history[0];
     const entry = observation(snapshot, previous);
+    if (!automatic) entry.milestone = true;
     const events = Array.isArray(snapshot.events) ? snapshot.events : [];
     if (previous && entry.year === previous.year && entry.tick === previous.tick &&
         metrics.every(key => entry[key] === previous[key])) {
       const merged = summaries([...events, ...(previous.events ?? [])]);
-      if (JSON.stringify(merged) === JSON.stringify(previous.events ?? [])) return null;
-      previous.events = merged;
-      return view(data);
+      const same = JSON.stringify(merged) === JSON.stringify(previous.events ?? []);
+      if (same && (automatic || previous.milestone)) return null;
+      if (!automatic || !previous.milestone) {
+        if (!automatic) previous.milestone = true;
+        previous.events = merged;
+        return view(data);
+      }
     }
     entry.events = summaries(events);
     data.history.unshift(entry);
     if (data.history.length > MAX_CHECKS) data.history.length = MAX_CHECKS;
     return view(data);
   });
+}
+
+function announcementsSince(start, readings, limit) {
+  const seen = new Set((start.events ?? []).map(event => event.id));
+  const collected = [];
+  let possibleGap = false;
+  for (const reading of readings) {
+    const events = summaries(Array.isArray(reading.events) ? reading.events : []);
+    if (events.length === MAX_EVENTS && events.every(event => !seen.has(event.id)))
+      possibleGap = true;
+    for (const event of events) {
+      if (event.year < start.year || (event.year === start.year && event.tick < start.tick)) continue;
+      if (!seen.has(event.id)) collected.push(event);
+      seen.add(event.id);
+    }
+  }
+  const events = summaries(collected, limit);
+  return { events, omitted_events: collected.length - events.length, possible_event_gap: possibleGap };
+}
+
+function interimExtremes(start, samples, latest) {
+  const interim = {};
+  for (const name of ['drinks', 'food', 'visibleThreats', 'stressed', 'suspendedJobs']) {
+    if (start[name] == null || latest[name] == null) continue;
+    const low = name === 'drinks' || name === 'food';
+    let value = low ? Math.min(start[name], latest[name]) : Math.max(start[name], latest[name]);
+    for (const sample of samples) {
+      if (sample[name] == null || (low ? sample[name] >= value : sample[name] <= value)) continue;
+      value = sample[name];
+      interim[name] = { [low ? 'minimum' : 'maximum']: value, year: sample.year, tick: sample.tick };
+    }
+  }
+  return interim;
+}
+
+export function recap(root, snapshot, limit = MAX_EVENTS) {
+  const { identity, history } = load(location(root, snapshot.identity));
+  const latest = observation(snapshot, history[0]);
+  const samples = [];
+  for (const entry of history) {
+    if (entry.timeline !== latest.timeline) break;
+    samples.push(entry);
+    if (entry.milestone) break;
+  }
+  const start = samples.pop();
+  const changes = differences(latest, start);
+  const result = { identity, latest, changes, warnings: warningsFor(latest, null), baseline: null };
+  if (!start) return result;
+  const { year, tick, observedAt } = start;
+  samples.reverse();
+  return {
+    ...result,
+    baseline: { year, tick, observedAt, source: start.milestone ? 'check_in' : 'oldest_available' },
+    interim: interimExtremes(start, samples, latest),
+    ...announcementsSince(start, [...samples, snapshot], count(limit, 'limit')),
+  };
 }
 
 export function recall(root, identity, limit = 5) {

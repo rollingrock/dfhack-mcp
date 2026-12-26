@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createExecutor, tools, validate } from './tools.mjs';
+import { checkIn, createExecutor, tools, validate } from './tools.mjs';
 import { decodeReply } from './transport.mjs';
 
 function temporaryRoot(t) {
@@ -77,11 +77,15 @@ test('validate enforces boundary values, allowed keys and mutually exclusive opt
   validate('citizens', { unit_id: 0 });
   validate('citizens', { query: 'Urist', offset: 200000 });
   validate('events', { limit: 60 });
+  validate('recap', { limit: 60 });
+  validate('observe', { delay_seconds: 15 });
   validate('note', { text: 'a'.repeat(1000) });
   const execute = createExecutor(() => assert.fail('Unexpected DFHack call'));
   await assert.rejects(execute('command', {}), { code: 'INVALID_TOOL' });
   for (const [tool, args] of [
     ['overview', null], ['observe', []], ['observe', Object.create({ extra: 1 })],
+    ['observe', { delay_seconds: -1 }], ['observe', { delay_seconds: 16 }],
+    ['observe', { delay_seconds: 1.5 }], ['recap', { limit: 0 }], ['recap', { limit: 61 }],
     ['region', JSON.parse('{"__proto__":true}')], ['region', { reveal_hidden: false }],
     ['region', { x: '1' }], ['region', { y: -1 }], ['region', { width: 81 }],
     ['preview', { ...rectangle, height: 32 }], ['preview', { ...rectangle, x: 65536 }],
@@ -90,6 +94,66 @@ test('validate enforces boundary values, allowed keys and mutually exclusive opt
   ]) {
     await assert.rejects(execute(tool, args), { code: 'INVALID_ARGUMENT' });
   }
+});
+
+test('a delayed observation waits locally and sends a single ordinary read', async () => {
+  const start = performance.now();
+  let calls = 0;
+  const execute = createExecutor(async (action, args) => {
+    assert.equal(action, 'observe');
+    assert.deepEqual(args, {});
+    assert.ok(performance.now() - start >= 950);
+    calls++;
+    return state();
+  });
+  await execute('observe', { delay_seconds: 1 });
+  assert.equal(calls, 1);
+});
+
+test('doctor gives the launcher command for this checkout when DFHack is unavailable', t => {
+  const dir = temporaryRoot(t);
+  const cli = fileURLToPath(new URL('./index.mjs', import.meta.url));
+  const child = spawnSync(process.execPath, [cli, 'doctor'], {
+    cwd: dir, encoding: 'utf8', timeout: 5000, windowsHide: true,
+    env: { ...process.env, DF_COMPANION_TRANSPORT: 'rpc', DF_COMPANION_RUNNER: join(dir, 'missing') },
+  });
+  assert.ifError(child.error);
+  assert.equal(child.status, 1);
+  const { code, launcher } = JSON.parse(child.stderr);
+  assert.equal(code, 'NO_RUNNER');
+  const path = fileURLToPath(new URL('./link.lua', import.meta.url)).replaceAll('\\', '/');
+  assert.equal(launcher, 'lua -f ' + (path.includes(' ') ? JSON.stringify(path) : path));
+});
+
+test('recap uses one fresh observation and keeps only the visible threat count', async t => {
+  const storage = join(temporaryRoot(t), 'history');
+  const current = state();
+  const data = { population: 7, food: 30, drinks: 14, visible_threats: [] };
+  let calls = 0;
+  const read = async action => {
+    if (action === 'observe') return current;
+    assert.equal(action, 'overview');
+    calls++;
+    return { state: current, data };
+  };
+  const execute = createExecutor(read, storage);
+  await execute('check_in');
+  current.clock.year_tick++;
+  data.visible_threats = [{ name: 'Do not store', x: 8 }];
+  data.visible_threats_total = 21;
+  const sample = await checkIn({ read, storage, automatic: true });
+  assert.equal(sample.latest.visibleThreats, 21);
+  assert.ok(sample.warnings.some(text => text.includes('Visible threats')));
+  assert.doesNotMatch(JSON.stringify(sample), /Do not store/);
+  current.clock.year_tick++;
+  delete data.visible_threats_total;
+  const result = await execute('recap');
+  assert.equal(calls, 3);
+  assert.equal(result.changes.visibleThreats, 1);
+  assert.equal(result.interim.visibleThreats.maximum, 21);
+  assert.equal((await execute('history')).history.length, 2);
+  delete current.identity.save;
+  await assert.rejects(execute('recap'), { code: 'NO_SAVE' });
 });
 
 test('decodeReply recognizes direct observations, result envelopes and DFHack errors', () => {

@@ -198,41 +198,17 @@ local function popup()
   end
 end
 
--- Read only the game's UI character cells. A graphical button, sprite or
--- TrueType cell need not have a character. Keep coordinates in UI units.
-local function labels(result, view)
+local directory = debug.getinfo(1,'S').source:match('^@(.+[/\\])')
+
+local function interface(result, view)
   local mode = result.mode
   if mode~='fortress' and mode~='menu' and mode~='worldgen' and mode~='embark' then return end
-  if not dfhack.screen or gui.getCurViewscreen(true)~=view then return end
+  if gui.getCurViewscreen(true)~=view then return end
   for _,focus in ipairs(result.focus) do
     if focus:lower():match('^dfhack') then return end
   end
-  local screen=dfhack.screen
-  local width,height=screen.getWindowSize()
-  if width<1 or height<1 or width*height>60000 then return end
-  local x,y=screen.getMousePos()
-  local rows={}
-  local panel={width=width,height=height,rows=rows}
-  if x and y and x>=0 and y>=0 and x<width and y<height then panel.mouse={x=x,y=y} end
-  for row=0,height-1 do
-    local line={}
-    for col=0,width-1 do
-      local pen=screen.readTile(col,row,false)
-      local ch=pen and pen.ch
-      -- Omit border drawing, nonprinting glyphs and empty graphic cells.
-      if ch and ((ch>=33 and ch<=126) or (ch>=128 and ch<=165)) then
-        line[col+1]=string.char(ch)
-      else
-        line[col+1]=' '
-      end
-    end
-    local text=table.concat(line):gsub(' +$','')
-    local first=text:find('%S')
-    if first and text:find('[%w\128-\165]') then
-      rows[#rows+1]={y=row,x=first-1,text=utf(text:sub(first))}
-    end
-  end
-  return panel
+  local read = assert(loadfile(directory..'screen.lua','t'))()
+  read(result,view,optional)
 end
 
 local function read(include_labels)
@@ -267,15 +243,7 @@ local function read(include_labels)
     end
     result.selection = selection()
   end
-  if include_labels~=false then
-    result.labels=optional(labels, result, view)
-    result.help=optional(function()
-      local help=df.global.game.main_interface.help
-      if help.open and gui.getCurViewscreen(true)==view then
-        return {open=true,context=df.help_context_type[help.context]}
-      end
-    end)
-  end
+  if include_labels~=false then optional(interface,result,view) end
   return result
 end
 

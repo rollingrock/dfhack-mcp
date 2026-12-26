@@ -13,22 +13,24 @@ end
 local function warnings(data)
     local supplies, work = {}, {}
     local n = data.population
+    local threats = data.visible_threats_total or #data.visible_threats
+    if threats > 0 then table.insert(supplies, 'Threats '..threats) end
     if data.drinks < n then table.insert(supplies, 'Drinks '..data.drinks) end
     if data.food < n then table.insert(supplies, 'Food '..data.food) end
-    if data.beds < n then table.insert(supplies, ('Beds %d/%d'):format(data.beds, n)) end
+    if data.beds < n then table.insert(work, ('Beds %d/%d'):format(data.beds, n)) end
     if data.stressed > 0 then table.insert(work, 'Stressed '..data.stressed) end
-    if data.suspendedJobs > 0 then table.insert(work, 'Suspended jobs '..data.suspendedJobs) end
+    if data.suspendedJobs > 0 then table.insert(work, 'Suspended '..data.suspendedJobs) end
     local first, second = table.concat(supplies, ' | '), table.concat(work, ' | ')
     if first == '' then first, second = second, '' end
     if first == '' then return end
     local empty = n > 0 and (data.food == 0 or data.drinks == 0)
-    return 'DFHack | '..first, second, empty and COLOR_LIGHTRED or COLOR_YELLOW
+    return 'DFHack | '..first, second, (empty or threats>0) and COLOR_LIGHTRED or COLOR_YELLOW
 end
 
 if dfhack_flags and dfhack_flags.module then
     local Hud = defclass(nil, overlay.OverlayWidget)
     Hud.ATTRS{
-        desc='Fortress companion. Supply, housing, stress and job warnings.',
+        desc='Fortress companion. Visible threats, supplies, housing, stress and suspended jobs.',
         viewscreens='dwarfmode/Default',
         default_pos={x=8, y=6},
         default_enabled=true,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addNote, recall, record } from './history.mjs';
+import { addNote, recall, recap, record } from './history.mjs';
 
 const identity = { world: 'The World', site: 'Copperhall', save: 'region1' };
 const base = {
@@ -124,6 +124,75 @@ test('paused reads keep the original check time and merge new public announcemen
   assert.deepEqual(recall(root, identity), updated);
   assert.equal(record(root, { ...paused, drinks: 30 }).changes.drinks, -20);
   assert.equal(record(root, { ...paused, drinks: 30, tick: 13 }).history.length, 3);
+});
+
+const automatic = { automatic: true };
+function announcement(id, tick = id) {
+  return { id, tick, year: 100, type: 'CANCEL_JOB', text: 'Needs a barrel.' };
+}
+
+test('recap compares with a milestone and catches recovered shortages and transitory threats', t => {
+  const root = temp(t);
+  const start = { ...base, visibleThreats: 0, suspendedJobs: 0, events: [announcement(10)] };
+  assert.equal(recap(root, start).baseline, null);
+  assert.equal(existsSync(root), false);
+  record(root, start);
+  record(root, { ...start, tick: 18, drinks: 0, visibleThreats: 2,
+    events: [announcement(14), announcement(10)] }, automatic);
+  record(root, { ...start, tick: 23, drinks: 34, suspendedJobs: 1,
+    events: [announcement(22), announcement(14)] }, automatic);
+  const before = recall(root, identity);
+  const live = { ...start, drinks: 51, tick: 41, events: [announcement(40), announcement(22),
+    { ...announcement(38), text: 'SECRET', announcement: false }, announcement(9)] };
+  const result = recap(root, live);
+  assert.equal(result.baseline.source, 'check_in');
+  assert.equal(result.baseline.tick, 12);
+  assert.equal(result.changes.drinks, 1);
+  assert.deepEqual(result.interim, {
+    drinks: { minimum: 0, year: 100, tick: 18 },
+    visibleThreats: { maximum: 2, year: 100, tick: 18 },
+    suspendedJobs: { maximum: 1, year: 100, tick: 23 },
+  });
+  assert.deepEqual(result.events.map(e => e.id), [40, 22, 14]);
+  assert.equal(recap(root, live, 1).omitted_events, 2);
+  assert.deepEqual(recall(root, identity), before);
+  assert.equal(recap(root, { ...live, identity: { ...identity, save: 'other' } }).baseline, null);
+  record(root, live);
+  assert.deepEqual(recap(root, live).events, []);
+});
+
+test('paused watcher samples cannot move a milestone or hide an announcement', t => {
+  const root = temp(t);
+  record(root, base, automatic);
+  assert.equal(recap(root, base).baseline.source, 'oldest_available');
+  record(root, base);
+  assert.equal(recall(root, identity).history.length, 1);
+  const sample = { ...base, events: [announcement(20, 12)] };
+  record(root, sample, automatic);
+  record(root, sample, automatic);
+  assert.equal(recall(root, identity).history.length, 2);
+  assert.deepEqual(recap(root, sample).events, sample.events);
+  record(root, sample);
+  assert.deepEqual(recap(root, sample).events, []);
+});
+
+test('recap flags saturated event windows and refuses comparisons across rollbacks', t => {
+  const root = temp(t);
+  record(root, base);
+  const events = Array.from({ length: 12 }, (_, i) => announcement(30 + i));
+  record(root, { ...base, tick: 50, events }, automatic);
+  const full = recap(root, { ...base, tick: 55, events });
+  assert.equal(full.possible_event_gap, true);
+  assert.equal(full.events.length, 12);
+  const rewind = recap(root, { ...base, tick: 20 });
+  assert.equal(rewind.changes, null);
+  assert.equal(rewind.latest.rewound, true);
+  assert.equal(rewind.baseline, null);
+  record(root, { ...base, tick: 20 }, automatic);
+  const after = recap(root, { ...base, tick: 55, food: 11 });
+  assert.equal(after.baseline.source, 'oldest_available');
+  assert.equal(after.changes.food, -14);
+  assert.deepEqual(after.events, []);
 });
 
 test('retains only bounded, selected announcement fields in descending date order', t => {

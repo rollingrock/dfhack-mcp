@@ -3,13 +3,14 @@ import { setTimeout as wait } from 'node:timers/promises';
 const counters = {
   population: 'Residents', food: 'Food', prepared_meals: 'Meals', drinks: 'Drinks', wood: 'Logs', beds: 'Beds',
   stressed: 'Stressed', unmetNeeds: 'Unmet needs', suspendedJobs: 'Suspended jobs',
+  visibleThreats: 'Visible threats',
 };
 
 function clean(value) {
   return String(value).replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').trim().slice(0, 240);
 }
 
-function reading({ identity, latest, changes, warnings = [] }, previous) {
+function reading({ identity, latest, changes, warnings = [] }, previous, resumed) {
   const fort = JSON.stringify([identity.world, identity.site, identity.save, latest.timeline]);
   const sameFort = previous?.fort === fort;
   const fields = [];
@@ -26,20 +27,28 @@ function reading({ identity, latest, changes, warnings = [] }, previous) {
   const alerts = new Set(warnings.map(clean));
   const fresh = [...alerts].filter(message => !sameFort || !previous.alerts.has(message));
   const fewer = sameFort && previous.alerts.size > alerts.size;
-  const changed = !sameFort || previous.signature !== signature || fresh.length || fewer;
+  const changed = resumed || !sameFort || previous.signature !== signature || fresh.length || fewer;
   const site = /^\d+$/u.test(identity.site) ? `site ${identity.site}` : clean(identity.site);
   const line = [`${clean(identity.world)} / ${site} (${clean(identity.save)})`, `Year ${latest.year}`, ...fields];
-  if (fresh.length) line.push(fresh.join(' '));
+  if (resumed && alerts.size) line.push([...alerts].join(' '));
+  else if (fresh.length) line.push(fresh.join(' '));
   else if (fewer) line.push(alerts.size ? [...alerts].join(' ') : 'Warnings cleared.');
-  return { fort, signature, alerts, line: changed ? line.join(' | ') : null };
+  const seen = sameFort ? previous.seen : new Set();
+  const announcements = [];
+  for (const event of (latest.events ?? []).toReversed()) {
+    if (sameFort && !seen.has(event.id)) announcements.push(clean(event.text));
+    seen.add(event.id);
+  }
+  while (seen.size > 60) seen.delete(seen.values().next().value);
+  const lines = changed ? [line.join(' | ')] : [];
+  for (const text of announcements) lines.push('Announcement | ' + text);
+  return { fort, signature, alerts, seen, lines };
 }
 
-function failure(error, previous) {
-  const message = error?.code === 'NOT_CONNECTED' ? 'Waiting for DFHack to connect.'
+function failure(error) {
+  return error?.code === 'NOT_CONNECTED' ? 'Waiting for DFHack to connect.'
     : error?.code === 'NO_FORT' ? 'Waiting for a fortress to load.'
     : `Check failed. ${clean(error?.message ?? error)}`;
-  const failureKey = error?.code ?? message;
-  return { failureKey, line: failureKey === previous?.failureKey ? null : message };
 }
 
 export async function watch(check, {
@@ -48,17 +57,20 @@ export async function watch(check, {
   if (!Number.isInteger(intervalSeconds) || intervalSeconds < 15 || intervalSeconds > 86400)
     throw new RangeError('Watch interval must be 15 to 86400 whole seconds');
 
-  let previous;
+  let previous, waiting;
   while (!signal?.aborted) {
-    let next;
+    let lines;
     try {
-      next = reading(await check(), previous);
+      previous = reading(await check(), previous, !!waiting);
+      lines = previous.lines;
+      waiting = undefined;
     } catch (error) {
-      next = failure(error, previous);
+      const message = failure(error);
+      lines = message === waiting ? [] : [message];
+      waiting = message;
     }
     if (signal?.aborted) return;
-    if (next.line) write(`[${new Date().toISOString()}] ${next.line}`);
-    previous = next;
+    for (const line of lines) write(`[${new Date().toISOString()}] ${line}`);
     try {
       await sleep(intervalSeconds * 1000, undefined, { signal });
     } catch (error) {
