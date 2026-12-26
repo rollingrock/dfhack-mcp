@@ -151,9 +151,11 @@ local function item_condition_facts(c)
     end
     f.contains = codes
   end
-  local d = item_defaults()
-  for _, k in ipairs(LIST_ONLY_ITEM_KEYS) do
-    if c[k] ~= d[k] then f[k] = c[k] end
+  if not companion_visible then
+    local d = item_defaults()
+    for _, k in ipairs(LIST_ONLY_ITEM_KEYS) do
+      if c[k] ~= d[k] then f[k] = c[k] end
+    end
   end
   return f
 end

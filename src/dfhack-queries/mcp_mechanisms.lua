@@ -38,7 +38,7 @@ local function linked_targets(trap)
   for _, m in ipairs(trap.linked_mechanisms) do
     local tref = dfhack.items.getGeneralRef(m, df.general_ref_type.BUILDING_HOLDER)
     local tg = tref and tref:getBuilding()
-    if tg then
+    if tg and (not companion_building_visible or companion_building_visible(tg)) then
       local target = {
         building_id = tg.id,
         type = df.building_type[tg:getType()],
@@ -116,6 +116,7 @@ if sub == nil or sub == 'list' then
   local bridges = {}
 
   for _, b in ipairs(df.global.world.buildings.all) do
+    if companion_building_visible and not companion_building_visible(b) then goto skip_hidden end
     local t = b:getType()
     if t == bt.Trap then
       local tt = df.trap_type[b.trap_type]
@@ -131,6 +132,7 @@ if sub == nil or sub == 'list' then
     elseif t == bt.Bridge then
       bridges[#bridges + 1] = { building_id = b.id, pos = { x = b.centerx, y = b.centery, z = b.z } }
     end
+    ::skip_hidden::
   end
   table.sort(levers, function(x, y) return x.building_id < y.building_id end)
   table.sort(plates, function(x, y) return x.building_id < y.building_id end)

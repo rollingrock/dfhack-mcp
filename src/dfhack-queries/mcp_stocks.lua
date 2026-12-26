@@ -38,7 +38,8 @@ local c = { food = 0, prepared_meals = 0, drink = 0, wood = 0, fuel = 0,
 
 for _, item in ipairs(df.global.world.items.other.IN_PLAY) do
   local fl = item.flags
-  if not (fl.rotten or fl.dump or fl.forbid or fl.construction or fl.trader or fl.garbage_collect) then
+  if (not companion_visible or (not fl.in_building and companion_visible(item))) and
+     not (fl.rotten or fl.dump or fl.forbid or fl.construction or fl.trader or fl.garbage_collect) then
     local ty = item:getType()
     local n = item:getStackSize()
     local token = T[ty]
@@ -61,7 +62,10 @@ local WORN_WEAR_THRESHOLD = 2
 local WORN_CAP = 50
 local WORN_SLOT = { SHOES = true, ARMOR = true, PANTS = true, GLOVES = true, HELM = true }
 local worn, no_shoes_count = {}, 0
+local pop = 0
 for _, u in ipairs(dfhack.units.getCitizens(true)) do
+  if companion_unit_visible and not companion_unit_visible(u) then goto skip_hidden end
+  pop = pop + 1
   local has_shoes, max_wear = false, 0
   for _, inv in ipairs(u.inventory) do
     if inv.mode == 2 and WORN_SLOT[T[inv.item:getType()]] then
@@ -72,8 +76,9 @@ for _, u in ipairs(dfhack.units.getCitizens(true)) do
   end
   if not has_shoes then no_shoes_count = no_shoes_count + 1 end
   if max_wear >= WORN_WEAR_THRESHOLD then
-    worn[#worn + 1] = { unit_id = u.id, name = dfhack.units.getReadableName(u) }
+    worn[#worn + 1] = { unit_id = u.id, name = (companion_name or dfhack.units.getReadableName)(u) }
   end
+  ::skip_hidden::
 end
 table.sort(worn, function(a, b) return a.unit_id < b.unit_id end)
 local worn_truncated = false
@@ -83,8 +88,6 @@ if #worn > WORN_CAP then
   worn = capped
   worn_truncated = true
 end
-
-local pop = #dfhack.units.getCitizens(true)
 
 emit({
   population = pop,

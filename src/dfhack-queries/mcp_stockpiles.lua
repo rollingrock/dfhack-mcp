@@ -19,7 +19,9 @@ local CATEGORY_FLAGS = {
 
 local function capped_sorted_ids(vec)
   local ids = {}
-  for _, b in ipairs(vec) do ids[#ids + 1] = b.id end
+  for _, b in ipairs(vec) do
+    if not companion_building_visible or companion_building_visible(b) then ids[#ids + 1] = b.id end
+  end
   table.sort(ids)
   local truncated = false
   if #ids > LINKS_CAP then
@@ -48,6 +50,7 @@ end
 
 local piles = {}
 for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
+  if companion_building_visible and not companion_building_visible(sp) then goto skip_hidden end
   local categories = {}
   for _, cat in ipairs(CATEGORY_FLAGS) do
     if sp.settings.flags[cat] then categories[#categories + 1] = cat end
@@ -85,6 +88,7 @@ for _, sp in ipairs(df.global.world.buildings.other.STOCKPILE) do
     item_count = 0,
     _extents = ext, _ex = ex, _ey = ey, _ew = ew, _occupied = {},
   }
+  ::skip_hidden::
 end
 
 local function pile_at(x, y, z)
@@ -105,6 +109,7 @@ local rotting_total = 0
 local dump_flagged_count = 0
 
 for _, item in ipairs(df.global.world.items.other.IN_PLAY) do
+  if companion_visible and not companion_visible(item) then goto skip_hidden end
   local fl = item.flags
   if fl.dump then dump_flagged_count = dump_flagged_count + 1 end
 
@@ -126,6 +131,7 @@ for _, item in ipairs(df.global.world.items.other.IN_PLAY) do
       backlog_counts[tok] = (backlog_counts[tok] or 0) + 1
     end
   end
+  ::skip_hidden::
 end
 
 for _, p in ipairs(piles) do

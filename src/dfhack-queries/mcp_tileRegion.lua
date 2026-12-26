@@ -194,5 +194,26 @@ local out = {
   truncated = truncated,
   fog_of_war = fog.mode,
 }
+if companion_unit_visible then
+  out.units, out.buildings = {}, {}
+  for _,u in ipairs(df.global.world.units.active) do
+    local p = u.pos
+    if p.z==z and p.x>=x0 and p.y>=y0 and p.x<x0+w and p.y<y0+h
+        and companion_unit_visible(u) and dfhack.units.isActive(u) and not u.flags1.caged
+        and grid[p.y-y0+1]:sub(p.x-x0+1,p.x-x0+1)~='?' then
+      out.units[#out.units+1]={id=u.id,x=p.x,y=p.y,name=companion_name(u),
+        profession=dfhack.units.getProfessionName(u),citizen=dfhack.units.isCitizen(u)}
+      if #out.units>=100 then out.units_capped=true; break end
+    end
+  end
+  for _,b in ipairs(df.global.world.buildings.all) do
+    if b.z==z and b.x2>=x0 and b.y2>=y0 and b.x1<x0+w and b.y1<y0+h
+        and companion_building_visible(b) then
+      out.buildings[#out.buildings+1]={id=b.id,x=b.centerx,y=b.centery,name=dfhack.buildings.getName(b),
+        type=BT[b:getType()],built=b:getBuildStage()==b:getMaxBuildStage()}
+      if #out.buildings>=100 then out.buildings_capped=true; break end
+    end
+  end
+end
 if truncated then out.requested = { req_w, req_h } end
 emit(out)

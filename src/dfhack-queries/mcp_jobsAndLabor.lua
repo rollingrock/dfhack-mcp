@@ -14,6 +14,7 @@ local working, idle = 0, 0
 local job_counts = {}
 
 for _, u in ipairs(citizens) do
+  if companion_unit_visible and not companion_unit_visible(u) then goto skip_hidden end
   if dfhack.units.isChild(u) or dfhack.units.isBaby(u) then
     children = children + 1
   else
@@ -27,6 +28,7 @@ for _, u in ipairs(citizens) do
       idle = idle + 1
     end
   end
+  ::skip_hidden::
 end
 
 local jobs = {}
@@ -43,7 +45,7 @@ local AT = df.announcement_type
 local cancel_counts = {}
 local cancel_total = 0
 for _, r in ipairs(df.global.world.status.reports) do
-  if AT[r.type] == 'CANCEL_JOB' then
+  if AT[r.type] == 'CANCEL_JOB' and (not companion_visible or r.flags.announcement) then
     local n = 1 + ((r.repeat_count and r.repeat_count > 0) and r.repeat_count or 0)
     cancel_total = cancel_total + n
     local reason = r.text:match('.*:%s*(.-)%.?$') or 'unknown'

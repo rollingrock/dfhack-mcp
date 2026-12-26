@@ -6,3 +6,6 @@ dist/
 .idea/
 .vscode/
 .spike-probes/
+.fortress/
+companion/local.json
+*.tmp

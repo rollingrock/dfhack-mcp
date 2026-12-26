@@ -18,10 +18,14 @@ local goods = { count = 0, approx_value = 0 }
 local depot_bld
 if #depots > 0 then
   for _, d in ipairs(depots) do
-    depot_bld = depot_bld or d
-    local complete = d.construction_stage >= d:getMaxBuildStage()
-    if complete and d.accessible then depot_bld = d; break end
+    if not companion_building_visible or companion_building_visible(d) then
+      depot_bld = depot_bld or d
+      local complete = d.construction_stage >= d:getMaxBuildStage()
+      if complete and d.accessible then depot_bld = d; break end
+    end
   end
+end
+if depot_bld then
   depot.exists = true
   depot.accessible = depot_bld.accessible and true or false
   depot.complete = depot_bld.construction_stage >= depot_bld:getMaxBuildStage()
@@ -29,7 +33,7 @@ if #depots > 0 then
   local total_value = 0
   for _, ci in ipairs(depot_bld.contained_items) do
     local it = ci.item
-    if it then
+    if it and (not companion_visible or companion_visible(it)) then
       goods.count = goods.count + 1
       local ok, v = pcall(dfhack.items.getValue, it)
       if ok and type(v) == 'number' then total_value = total_value + v end
@@ -154,7 +158,8 @@ local function agreements_of(c)
 end
 
 local caravans = {}
-local ok_g, goods_by_owner = pcall(trader_goods_by_owner)
+local ok_g, goods_by_owner
+if not companion_visible then ok_g, goods_by_owner = pcall(trader_goods_by_owner) end
 for _, c in ipairs(df.global.plotinfo.caravans) do
   local state = TS[c.trade_state] or tostring(c.trade_state)
   local row = { state = state }
@@ -169,9 +174,13 @@ for _, c in ipairs(df.global.plotinfo.caravans) do
   else
     ok_m, m = false, goods_by_owner
   end
-  if ok_m then row.manifest = m else row.manifest_error = tostring(m) end
-  local ok_a, a = pcall(agreements_of, c)
-  if ok_a then row.agreements = a else row.agreements_error = tostring(a) end
+  if companion_visible then
+    row.leaving_in_days=nil
+  else
+    if ok_m then row.manifest = m else row.manifest_error = tostring(m) end
+    local ok_a, a = pcall(agreements_of, c)
+    if ok_a then row.agreements = a else row.agreements_error = tostring(a) end
+  end
   caravans[#caravans + 1] = row
 end
 table.sort(caravans, function(a, b)
@@ -208,9 +217,10 @@ if fort then
       if hf then
         broker.assigned = true
         local ok, nm = pcall(dfhack.translation.translateName, hf.name, true)
-        if ok and nm and nm ~= '' then broker.name = nm end
+        if not companion_name and ok and nm and nm ~= '' then broker.name = nm end
         local u = hf.unit_id ~= -1 and df.unit.find(hf.unit_id) or nil
-        if u and dfhack.units.isAlive(u) then
+        if u and dfhack.units.isAlive(u) and (not companion_unit_visible or companion_unit_visible(u)) then
+          if companion_name then broker.name=companion_name(u) end
           broker.present = true
           local cj = u.job.current_job
           broker.current_job = cj and (df.job_type[cj.job_type] or tostring(cj.job_type)) or 'idle'
@@ -227,6 +237,7 @@ if fort then
   end
 end
 
+if companion_visible then goods.approx_value=nil end
 emit({
   depot = depot,
   goods_at_depot = goods,

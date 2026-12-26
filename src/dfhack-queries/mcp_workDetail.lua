@@ -50,13 +50,16 @@ local function member_index(d, uid)
 end
 
 local function detail_facts(d, after)
-  local ids = {}
+  local ids, count = {}, 0
   for j = 0, #d.assigned_units - 1 do
     local id = d.assigned_units[j]
-    if not after or id > after then ids[#ids + 1] = id end
+    local u = companion_unit_visible and df.unit.find(id)
+    if not companion_unit_visible or (u and companion_unit_visible(u)) then
+      count = count + 1
+      if not after or id > after then ids[#ids + 1] = id end
+    end
   end
   table.sort(ids)
-  local count = #d.assigned_units
   local truncated = false
   while #ids > MEMBER_CAP do
     table.remove(ids)
@@ -65,7 +68,7 @@ local function detail_facts(d, after)
   local names = {}
   for i, id in ipairs(ids) do
     local u = df.unit.find(id)
-    names[i] = u and dfhack.units.getReadableName(u) or ('unit ' .. id)
+    names[i] = u and (companion_name or dfhack.units.getReadableName)(u) or ('unit ' .. id)
   end
   return {
     name = d.name,

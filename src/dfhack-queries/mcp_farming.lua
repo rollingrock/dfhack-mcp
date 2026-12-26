@@ -24,7 +24,8 @@ end
 local seed_counts = {}
 for _, it in ipairs(df.global.world.items.other.SEEDS) do
   local fl = it.flags
-  if not (fl.rotten or fl.dump or fl.forbid or fl.construction or fl.trader or fl.garbage_collect) then
+  if (not companion_visible or companion_visible(it)) and
+     not (fl.rotten or fl.dump or fl.forbid or fl.construction or fl.trader or fl.garbage_collect) then
     local tok = plant_token(it.mat_index)
     if tok then
       seed_counts[tok] = (seed_counts[tok] or 0) + (it.stack_size or 1)
@@ -48,6 +49,8 @@ end
 
 local plots = {}
 for _, f in ipairs(df.global.world.buildings.other.FARM_PLOT) do
+  if companion_building_visible and (not companion_building_visible(f) or
+      not dfhack.maps.isTileVisible(f.x1, f.y1, f.z)) then goto skip_hidden end
   local width = f.x2 - f.x1 + 1
   local height = f.y2 - f.y1 + 1
   local lx, ly = f.x1 % 16, f.y1 % 16
@@ -81,6 +84,7 @@ for _, f in ipairs(df.global.world.buildings.other.FARM_PLOT) do
     no_crop_assigned = not any_crop,
     no_eligible_crop = not any_eligible,
   }
+  ::skip_hidden::
 end
 table.sort(plots, function(a, b) return a.id < b.id end)
 

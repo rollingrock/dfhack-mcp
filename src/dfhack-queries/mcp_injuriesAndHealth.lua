@@ -64,8 +64,11 @@ local citizens = dfhack.units.getCitizens(true)
 local wounded, patients, bedridden, unconscious = 0, 0, 0, 0
 local old_wounds_only, asleep = 0, 0
 local care = {}
+local population = 0
 
 for _, u in ipairs(citizens) do
+  if companion_unit_visible and not companion_unit_visible(u) then goto skip_hidden end
+  population = population + 1
   local state = wound_state(u)
   if state == 'active' then wounded = wounded + 1
   elseif state == 'resolved' then old_wounds_only = old_wounds_only + 1 end
@@ -82,6 +85,7 @@ for _, u in ipairs(citizens) do
       if hf[flag] then care[label] = (care[label] or 0) + 1 end
     end
   end
+  ::skip_hidden::
 end
 
 local care_needs = {}
@@ -92,7 +96,7 @@ table.sort(care_needs, function(a, b)
 end)
 
 emit({
-  population = #citizens,
+  population = population,
   wounded = wounded,
   old_wounds_only = old_wounds_only,
   patients = patients,

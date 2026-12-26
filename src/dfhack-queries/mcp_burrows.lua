@@ -54,7 +54,13 @@ end
 
 local function burrow_facts(b, alert_set)
   local units = {}
-  for i = 0, #b.units - 1 do units[#units + 1] = b.units[i] end
+  for i = 0, #b.units - 1 do
+    local id = b.units[i]
+    if not companion_unit_visible or companion_unit_visible(df.unit.find(id)) then
+      units[#units + 1] = id
+    end
+  end
+  local total = #units
   table.sort(units)
   local truncated = false
   while #units > UNITS_CAP do
@@ -66,7 +72,7 @@ local function burrow_facts(b, alert_set)
     name = b.name,
     tile_count = tile_count(b),
     assigned_units = units,
-    assigned_units_total = #b.units,
+    assigned_units_total = total,
     assigned_units_truncated = truncated,
     civilian_alert_linked = alert_set[b.id] == true,
   }

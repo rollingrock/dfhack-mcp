@@ -13,8 +13,11 @@ local NEED = df.need_type
 
 local agg = {}
 local any_unmet = {}
+local population = 0
 
 for _, u in ipairs(citizens) do
+  if companion_unit_visible and not companion_unit_visible(u) then goto skip_hidden end
+  population = population + 1
   local soul = u.status.current_soul
   if soul and soul.personality and soul.personality.needs then
     local worst_by_type = {}
@@ -34,6 +37,7 @@ for _, u in ipairs(citizens) do
       any_unmet[u.id] = true
     end
   end
+  ::skip_hidden::
 end
 
 local rows = {}
@@ -52,7 +56,7 @@ local n_affected = 0
 for _ in pairs(any_unmet) do n_affected = n_affected + 1 end
 
 emit({
-  population = #citizens,
+  population = population,
   dwarves_with_unmet_need = n_affected,
   top_needs = top,
 })

@@ -7,7 +7,7 @@ function fog_gate(args)
   local gate = terrain.fog_gate(args)
   function gate.unit_hidden(u)
     local p = u.pos
-    return gate.tile_hidden(p.x, p.y, p.z)
+    return not gate.reveal and (dfhack.units.isHidden(u) or gate.tile_hidden(p.x, p.y, p.z))
   end
   return gate
 end

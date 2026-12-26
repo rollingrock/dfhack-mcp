@@ -20,6 +20,7 @@ local function occupant_unit(pos)
   local hf = df.historical_figure.find(pos.occupant)
   local u = hf and df.unit.find(hf.unit_id)
   if not u or dfhack.units.isDead(u) or not dfhack.units.isActive(u) then return nil end
+  if companion_unit_visible and not companion_unit_visible(u) then return nil end
   return u
 end
 
@@ -87,7 +88,7 @@ local function roster_row(pos)
   for _, r in ipairs(rows) do missing_total = missing_total + r.missing_count end
   return {
     unit_id = u.id,
-    name = dfhack.units.getReadableName(u),
+    name = (companion_name or dfhack.units.getReadableName)(u),
     uniform = missing_total > 0 and rows or {},
     uniform_complete = missing_total == 0,
   }
@@ -95,7 +96,7 @@ end
 
 local function ammo_quantity(item_id)
   local it = df.item.find(item_id)
-  if not it then return 0 end
+  if not it or (companion_visible and not companion_visible(it)) then return 0 end
   local ok, n = pcall(function() return it:getStackSize() end)
   return (ok and n) or 0
 end
@@ -126,12 +127,14 @@ end
 
 local function training_facts(sq)
   local month = dfhack.world.ReadCurrentMonth()
-  local routine = sq.schedule.routine[sq.cur_routine_idx]
+  local routines, idx = sq.schedule.routine, sq.cur_routine_idx
+  local routine = idx >= 0 and idx < #routines and routines[idx] or nil
   local m = routine and routine.month[month]
   local orders = {}
   if m then
     for i = 0, #m.orders - 1 do
-      orders[#orders + 1] = df.squad_order_type[m.orders[i].order:getType()]
+      local order = m.orders[i].order
+      if order then orders[#orders + 1] = df.squad_order_type[order:getType()] end
     end
   end
   return {
@@ -156,8 +159,8 @@ for _, sq in ipairs(df.global.world.squads.all) do
     for _, pos in ipairs(sq.positions) do
       total = total + 1
       if pos.occupant ~= -1 then
-        filled = filled + 1
         local row = roster_row(pos)
+        if row or not companion_unit_visible then filled = filled + 1 end
         if row then roster[#roster + 1] = row end
       end
     end
@@ -177,7 +180,8 @@ end
 local citizens = dfhack.units.getCitizens(true)
 local soldiers, adults = 0, 0
 for _, u in ipairs(citizens) do
-  if not (dfhack.units.isChild(u) or dfhack.units.isBaby(u)) then
+  if (not companion_unit_visible or companion_unit_visible(u))
+     and not (dfhack.units.isChild(u) or dfhack.units.isBaby(u)) then
     adults = adults + 1
     if u.military and u.military.squad_id and u.military.squad_id ~= -1 then
       soldiers = soldiers + 1
@@ -188,7 +192,8 @@ end
 local hostiles, great_danger = 0, 0
 for _, u in ipairs(df.global.world.units.active) do
   if dfhack.units.isActive(u) and not dfhack.units.isDead(u)
-     and dfhack.units.isDanger(u) and not dfhack.units.isCitizen(u)
+     and (not companion_unit_visible or companion_unit_visible(u))
+     and (companion_danger or dfhack.units.isDanger)(u) and not dfhack.units.isCitizen(u)
      and not (u.flags1.caged or u.flags1.chained)
      and not fog.unit_hidden(u) then
     hostiles = hostiles + 1

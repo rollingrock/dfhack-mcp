@@ -21,6 +21,9 @@
     "LICENSE.md"
   ],
   "scripts": {
+    "companion": "node companion/index.mjs",
+    "companion:mcp": "node companion/index.mjs serve",
+    "companion:test": "node --test companion/*.test.mjs",
     "start": "node src/index.ts",
     "build": "tsup",
     "typecheck": "tsc --noEmit",

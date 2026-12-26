@@ -30,7 +30,8 @@ function sym(tt, hidden)
   if hidden then return '?' end
   if tt == nil then return ' ' end
   local s = SHAPE[df.tiletype.attrs[tt].shape]
-  if s == 'WALL' then return '#'
+  if s == 'WALL' and df.tiletype_material[df.tiletype.attrs[tt].material]=='TREE' then return 'T'
+  elseif s == 'WALL' then return '#'
   elseif s == 'FORTIFICATION' then return 'F'
   elseif s == 'FLOOR' or s == 'BOULDER' or s == 'PEBBLES' then return '.'
   elseif s == 'RAMP' then return 'r'
@@ -64,7 +65,7 @@ local function read_window(x0, y0, z, w, h, reveal)
     for xx = 0, w - 1 do
       local x, y = x0 + xx, y0 + yy
       local blk = block(x, y)
-      local hidden, tt, outside = false, nil, nil
+      local hidden, tt, outside = not reveal, nil, nil
       if blk then
         local des = blk.designation[x % 16][y % 16]
         hidden = des.hidden and not reveal

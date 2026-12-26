@@ -1,3 +1,18 @@
+# Fortress Companion
+
+This project adds a read-only Dwarf Fortress guide to [dfhack-mcp v1.5.0](https://github.com/alexanderolvera/dfhack-mcp/commit/1e2e8f33879f1236abbda2d22d1d067626728300).
+Start with **[the companion guide](companion/README.md)**. The companion runs directly on Node.js, without a package install.
+
+```powershell
+node companion/index.mjs setup
+node companion/index.mjs doctor
+node companion/index.mjs observe
+```
+
+The companion uses an independent command allowlist, a local notebook and player-visible terrain. For this playthrough use `node companion/index.mjs serve` for MCP. The original server described below has different capabilities, including optional game controls.
+
+---
+
 # dfhack-mcp
 
 An [MCP](https://modelcontextprotocol.io) server that gives an AI client live
