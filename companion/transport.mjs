@@ -14,9 +14,13 @@ export function problem(code, message) {
   return Object.assign(new Error(code + ' - ' + message), { code });
 }
 
-export function installation() {
+export function gameDirectory() {
   const common = join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam','steamapps','common');
-  const game = resolve(process.env.DF_GAME_DIR || join(common, 'Dwarf Fortress'));
+  return resolve(process.env.DF_GAME_DIR || join(common, 'Dwarf Fortress'));
+}
+
+export function installation() {
+  const game = gameDirectory();
   const exe = process.platform === 'win32' ? 'dfhack-run.exe' : 'dfhack-run';
   const runner = process.env.DF_COMPANION_RUNNER ||
     [join(dirname(game), 'DFHack', 'hack', exe), join(game, exe), join(game, 'hack', exe)].find(existsSync);
@@ -83,7 +87,7 @@ export async function exchange(dir,action,params,timeout=8000) {
       }
       await sleep(60);
     }
-    throw problem('NOT_CONNECTED','No game reply. Start link.lua from DFHack or wait until the game finishes loading.');
+    throw problem('NOT_CONNECTED','No game reply. Open Dwarf Fortress with DFHack and wait for loading to finish. If needed, check autostart or use the launcher command.');
   } finally {
     rmSync(stage,{force:true});
     rmSync(reply,{force:true});

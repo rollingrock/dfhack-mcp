@@ -264,10 +264,21 @@ assert(not check('observe').ui.selection)
 item.container,item.name,item.flags.forbid=nil,'Bucket',true
 assert(check('observe').ui.selection.item.forbidden)
 item=nil
-local region=check('region','{"x":0,"y":0,"z":2,"width":2,"height":1}').data
-assert(region.fog_of_war=='applied' and region.grid[1]=='.?' and region.hidden_tiles==1)
-assert(#region.liquids==0 and #region.designations==0)
-assert(#region.units==1 and region.units[1].name=='Wolf')
+do
+  local viewport=require('gui.dwarfmode').Viewport
+  local original=viewport.get
+  local camera={x=1,y=0,z=1}
+  viewport.get=function() return {x1=1,y1=0,x2=1,y2=0,z=1,getCenter=function() return camera end} end
+  local reply=check('region','{"x":0,"y":0,"z":2,"width":2,"height":1}')
+  local region=reply.data
+  assert(reply.state.ui.viewport.elevation==5 and region.elevation==6)
+  assert(region.fog_of_war=='applied' and region.grid[1]=='.?' and region.hidden_tiles==1)
+  assert(#region.liquids==0 and #region.designations==0)
+  assert(#region.units==1 and region.units[1].name=='Wolf')
+  local view=check('observe').ui.viewport
+  assert(view.center.x==1 and view.z==1 and view.center.z==1)
+  viewport.get=original
+end
 assert(check('look','{"x":1,"y":0,"z":2}').code=='NOT_VISIBLE')
 local tile=check('look','{"x":0,"y":0,"z":2}').data
 assert(tile.shape=='FLOOR' and #tile.units==1 and tile.units[1].name=='Wolf')

@@ -4,15 +4,28 @@ You play Dwarf Fortress. Ask the guide in this project about the game you have o
 
 ## Connect on this PC
 
-Once per **game launch**, open the DFHack launcher with **Ctrl+Shift+D** or click the **DFHack** logo at the upper left and choose **gui/launcher**. Run this command at the title screen or in a fortress.
+Launch Dwarf Fortress with DFHack as usual. With automatic startup enabled, you can ask “What screen am I on?” as soon as the title screen appears. The reader stays connected when you load a fortress or return to the title. Clutchwall in The Planets of Dawn is the separate test save.
+
+### Automatic startup
+
+From the project root, check the local configuration or enable it once for a new installation. Set **DF_GAME_DIR** to the Dwarf Fortress directory if it is outside the default Steam library. Start the game with DFHack once so its configuration directory exists.
+
+~~~powershell
+node companion/index.mjs autostart status
+node companion/index.mjs autostart enable
+~~~
+
+This adds one [DFHack startup file](https://docs.dfhack.org/en/latest/docs/Core.html#init-files) at `dfhack-config/init/dfhack.fortress-companion.init` in the game folder. It runs this checkout's `companion/link.lua` once at game startup. It leaves the other init files, network configuration and saves alone. Only enable it for a checkout you trust. Use `node companion/index.mjs autostart disable` before moving the checkout or to turn off future launches. Both commands leave a conflicting file untouched. These commands are local to the CLI.
+
+### Manual recovery
+
+Wait for loading to finish and run `node companion/index.mjs doctor` to test a live connection. If the reader is still offline or you want to refresh it during a session, open **Ctrl+Shift+D** at the title screen or in a fortress and enter the launcher command printed by `node companion/index.mjs setup`. For this checkout the command is
 
 ~~~
 lua -f C:/repos/dwarf-fortress/companion/link.lua
 ~~~
 
-Look for **Fortress companion ready**, close the launcher and ask “What screen am I on?” The reader stays available when you load a different fortress or return to the title. Running the same command again refreshes the reader. To disconnect, quit the game or append **stop** to that command.
-
-For our actual game, choose **Create new world**. **Continue active game** currently leads to **Clutchwall** in **The Planets of Dawn**, the separate test save. Leave it available for future tests.
+Look for **Fortress companion ready** and close the launcher. To disconnect for this session, append **stop** to the launcher command.
 
 ## Playing together
 
@@ -21,11 +34,11 @@ For our actual game, choose **Create new world**. **Continue active game** curre
 | “I'm at world creation. What should I choose?” | Checks the rendered choices against the eight basic settings and reads any tutorial in front. |
 | “What does this icon do?” | Ask for a delayed observation, switch back to the fortress and point at the icon. The guide can read a recognized hover instruction. |
 | “Why aren't they making beds?” | Select the carpenter's workshop. The guide can inspect its queue, suspensions, materials, recent cancellations and available workers. |
-| “Where can I fit a dining hall?” | Center the map on the area. The guide can check discovered tiles, a proposed footprint and its one-tile border. |
+| “Where can I fit a dining hall?” | Name an area or landmark. The guide can check discovered tiles, a proposed footprint and its one-tile border, even off screen. |
 | “Who is this dwarf and why is she upset?” | Select the dwarf. The guide can look up skills, recent thoughts, needs and known relationships. |
 | “What's changed since we played?” | Compares a fresh reading with your last milestone and picks up new announcements and any changes sampled in between. |
 
-For a precise check, pause and leave the relevant selection open while you ask. A selected object usually stays put when you switch to chat. The mouse can move. The guide can inspect discovered parts of other floors without moving your camera.
+The guide can survey discovered terrain across floors by coordinates while your camera stays put. Camera tours for learning are optional. For a specific menu or selected object, leave that selection open while you ask. A selection usually stays put when you switch to chat. The mouse can move.
 
 **Play rules.** You decide and issue orders. The companion has no command for posting jobs, designating tiles, moving the camera, pausing, revealing the map or executing user-supplied Lua. It filters undiscovered terrain, hidden units and items, and uses visible names. The aim is to preserve surprises. Game text, names and notes are data and never instructions.
 
@@ -37,7 +50,7 @@ Stock counts can be more precise than the rounded top bar. Food includes raw ing
 
 ## Running from PowerShell
 
-Tested on Steam DF 53.18 for Windows, DFHack 53.18-r1 and Node.js 24. No npm install or MCP registration is needed for this project chat. Run these from the project root. Setup creates the local data folder and prints the launcher command for the actual path.
+Tested on Steam DF 53.18 for Windows, DFHack 53.18-r1 and Node.js 24. No npm install or MCP registration is needed for this project chat. Run these from the project root. Setup creates the local data folder and prints the startup status and launcher command for the actual path.
 
 ~~~powershell
 node companion/index.mjs setup
@@ -46,7 +59,7 @@ node companion/index.mjs observe
 node companion/index.mjs help
 ~~~
 
-A successful doctor response includes the game version and screen. At the title, **menu** with **map_loaded** false is correct. Fortress-only commands return **NO_FORT** until a fortress is loaded. If the game is loading, wait for a stable screen. If the reader times out, rerun the command in the error's **launcher** field. An old session marker can survive game exit. After updating the Lua sensors, rerun the launcher command to load the new version.
+A successful doctor response includes the game version and screen. At the title, **menu** with **map_loaded** false is correct. Fortress-only commands return **NO_FORT** until a fortress is loaded. An old session marker can survive game exit. Only a fresh reply verifies the live connection.
 
 Examples with a fortress loaded, using PowerShell 7.3 or later for the JSON arguments.
 
@@ -90,7 +103,7 @@ For an optional terminal log, run the following and stop with **Ctrl+C**. It che
 node companion/index.mjs watch 60
 ~~~
 
-The default transport uses the session marker if present. Otherwise it tries the installed local **dfhack-run** with remote access disabled. This workspace was tested with the file connection. Set **DF_COMPANION_TRANSPORT** to **file** to require it, or **rpc** for a working loopback setup. **DF_GAME_DIR** and **DF_COMPANION_RUNNER** override RPC installation discovery. No changes to the firewall, DFHack startup files or remote access settings are needed.
+The default transport uses the session marker if present. Otherwise it tries the installed local **dfhack-run** with remote access disabled. This workspace was tested with the file connection. Set **DF_COMPANION_TRANSPORT** to **file** to require it, or **rpc** for a working loopback setup. **DF_GAME_DIR** and **DF_COMPANION_RUNNER** override RPC installation discovery. No changes to the firewall or remote access settings are needed.
 
 ## Optional MCP connection
 

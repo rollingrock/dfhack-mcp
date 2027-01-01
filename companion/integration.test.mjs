@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -51,6 +51,7 @@ test('real cli serves the tool catalog and rejects invalid calls without a runni
   assert.equal(hello.result.protocolVersion, '2025-11-25');
   assert.deepEqual(hello.result.capabilities.tools, { listChanged: false });
   const catalog = listed.result.tools;
+  assert.ok(!catalog.some(entry => entry.name === 'autostart'));
   assert.deepEqual(catalog.map((entry) => entry.name), tools.map((entry) => entry.name));
   assert.equal(new Set(catalog.map((entry) => entry.name)).size, catalog.length);
   assert.deepEqual(catalog.filter((entry) => !entry.annotations.readOnlyHint)
@@ -108,6 +109,43 @@ test('a delayed observation waits locally and sends a single ordinary read', asy
   });
   await execute('observe', { delay_seconds: 1 });
   assert.equal(calls, 1);
+});
+
+test('autostart installs one independent init file and leaves other commands alone', t => {
+  const game = join(temporaryRoot(t), 'Dwarf Fortress');
+  const cli = fileURLToPath(new URL('./index.mjs', import.meta.url));
+  const folder = join(game, 'dfhack-config', 'init');
+  const init = join(folder, 'dfhack.fortress-companion.init');
+  const main = join(folder, 'dfhack.init');
+  function run(...args) {
+    const child = spawnSync(process.execPath, [cli, 'autostart', ...args], {
+      env: { ...process.env, DF_GAME_DIR: game }, encoding:'utf8', timeout:5000, windowsHide:true,
+    });
+    assert.ifError(child.error);
+    return JSON.parse(child.status ? child.stderr : child.stdout);
+  }
+  assert.equal(run().status, 'disabled');
+  assert.equal(run('enable').code, 'ENOENT');
+  assert.ok(!existsSync(folder));
+  mkdirSync(folder, { recursive:true });
+  writeFileSync(main, 'existing settings\n');
+  assert.equal(run('enable','extra').code, 'INVALID_ARGUMENT');
+  assert.ok(!existsSync(init));
+  const first = run('enable');
+  assert.equal(first.status, 'enabled');
+  assert.equal(first.init, init);
+  assert.deepEqual(run('enable'), first);
+  assert.deepEqual(run('status'), first);
+  const link = fileURLToPath(new URL('./link.lua', import.meta.url)).replaceAll('\\','/');
+  assert.equal(readFileSync(init,'utf8'), 'lua -f '+(link.includes(' ') ? JSON.stringify(link) : link)+'\n');
+  assert.equal(run('disable').status,'disabled');
+  assert.ok(!existsSync(init));
+  assert.equal(run('disable').status,'disabled');
+  writeFileSync(init,first.launcher+'\nother command\n');
+  assert.equal(run().status,'conflict');
+  for (const action of ['enable','disable']) assert.equal(run(action).code,'CONFLICT');
+  assert.equal(readFileSync(init,'utf8'), first.launcher+'\nother command\n');
+  assert.equal(readFileSync(main,'utf8'), 'existing settings\n');
 });
 
 test('doctor gives the launcher command for this checkout when DFHack is unavailable', t => {
